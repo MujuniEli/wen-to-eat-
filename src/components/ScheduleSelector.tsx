@@ -45,16 +45,16 @@ export default function ScheduleSelector({ value, onChange }: Props) {
               }
             }}
             className={
-              "cursor-pointer select-none rounded-lg border p-4 w-56 transition-shadow flex items-start gap-3 " +
+              "cursor-pointer select-none rounded-lg border-2 p-4 w-56 transition-shadow flex items-start gap-3 " +
               (selected
-                ? "border-indigo-600 bg-indigo-50 shadow-md"
-                : "border-gray-200 hover:shadow-sm")
+                ? "border-primary bg-primary/10 shadow-md"
+                : "border-primary hover:shadow-sm")
             }
           >
             <div
               className={
                 "flex-none w-9 h-9 rounded-full flex items-center justify-center " +
-                (selected ? "bg-indigo-600 text-white" : "border border-gray-300 text-gray-600")
+                (selected ? "bg-primary text-white" : "border-2 border-primary text-primary")
               }
             >
               {selected ? (
@@ -72,7 +72,7 @@ export default function ScheduleSelector({ value, onChange }: Props) {
 
             <div className="text-left">
               <div className="font-semibold text-lg leading-tight">{opt.label}</div>
-              <div className="text-sm text-gray-500">{opt.description}</div>
+              <div className="text-sm text-primary">{opt.description}</div>
             </div>
           </div>
         );

@@ -1,4 +1,26 @@
 @import "tailwindcss";
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Rationale&display=swap");
+
+:root {
+  color: #7a5009;
+  font-family: "DM Sans", sans-serif;
+}
+
+body {
+  margin: 0;
+  color: #7a5009;
+  font-family: "DM Sans", sans-serif;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: "Rationale", sans-serif;
+  color: #7a5009;
+}
 
 .no-scrollbar::-webkit-scrollbar {
   display: none;

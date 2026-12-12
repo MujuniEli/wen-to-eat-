@@ -2,6 +2,7 @@ import { useState } from "react";
 import ScheduleSelector from "./components/ScheduleSelector";
 import type { FastingSchedule } from "./components/ScheduleSelector";
 import HourCarousel from "./components/HourCarousel";
+import foodsBackground from "./assets/foodsbackground.jpeg";
 
 export default function App() {
   const [schedule, setSchedule] = useState<FastingSchedule>(null);
@@ -17,11 +18,16 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex items-start justify-center bg-[#FCF8EF] p-6">
-      <div className="max-w-3xl w-full space-y-6">
+    <div
+      className="relative min-h-screen flex items-start justify-center bg-cover bg-center bg-fixed p-6"
+      style={{ backgroundImage: `url(${foodsBackground})` }}
+    >
+      <div className="absolute inset-0 bg-white/40" aria-hidden="true" />
+
+      <div className="relative z-10 max-w-3xl w-full space-y-6">
         <header>
           <h1 className="text-2xl font-bold mb-2">When should I have my next meal?</h1>
-          <p className="text-sm text-gray-600">Pick a fasting schedule then tap the hour you last ate.</p>
+          <p className="text-sm text-[#7A5009]">Pick a fasting schedule then tap the hour you last ate.</p>
         </header>
 
         <div>
@@ -34,14 +40,14 @@ export default function App() {
         </div>
 
         {/* Global app-level reset */}
-        <div className="pt-4 border-t">
+        <div className="pt-4 border-t-2 border-[#7A5009]">
           <button
             onClick={doAppReset}
-            className="px-4 py-2 rounded-md bg-red-50 text-red-700 border hover:shadow-sm"
+            className="px-4 py-2 rounded-md bg-[#7A5009] text-white border-2 border-[#7A5009] hover:shadow-sm"
           >
             Reset App
           </button>
-          <p className="mt-2 text-xs text-gray-500">
+          <p className="mt-2 text-xs text-[#7A5009]">
             Reset clears selections and recenters the carousel. The app also starts fresh on reload.
           </p>
         </div>

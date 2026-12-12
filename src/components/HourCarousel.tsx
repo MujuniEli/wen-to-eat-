@@ -140,11 +140,11 @@ export default function HourCarousel({ schedule, resetSignal }: Props) {
     centerHourInViewport(next, "smooth");
 
     // start bounce for 60s
-    startBounce(next);
+    startBounce();
   };
 
   // ---------- Bounce & reveal ----------
-  const startBounce = (hour: number) => {
+  const startBounce = () => {
     if (bounceTimerRef.current) {
       window.clearTimeout(bounceTimerRef.current);
       bounceTimerRef.current = null;
@@ -231,7 +231,7 @@ export default function HourCarousel({ schedule, resetSignal }: Props) {
         snapTimeoutRef.current = null;
       }
     };
-  }, []);
+  }, [centerHourInViewport]);
 
   // ---------- Prevent infinite recenter feedback loop (guarded infinite illusion) ----------
   useEffect(() => {
@@ -356,7 +356,7 @@ export default function HourCarousel({ schedule, resetSignal }: Props) {
 
   // ---------- Render ----------
   return (
-    <div className="w-full bg-cream p-3 rounded-xl border border-secondary">
+    <div className="w-full bg-cream p-3 rounded-xl border-2 border-primary">
       {/* Instruction */}
       <p className="mb-3 text-sm text-primary text-center">
         Select the hour in which you <strong>last</strong> ate and we will show you when you should be eating again.
@@ -374,7 +374,7 @@ export default function HourCarousel({ schedule, resetSignal }: Props) {
               c.scrollBy({ left: -(itemWidthRef.current || 0), behavior: "smooth" });
               requestAnimationFrame(() => (isProgrammaticScrollRef.current = false));
             }}
-            className="px-3 py-1 rounded-md border border-secondary bg-white hover:shadow-sm text-primary"
+            className="px-3 py-1 rounded-md border-2 border-primary bg-white hover:shadow-sm text-primary"
           >
             ←
           </button>
@@ -387,7 +387,7 @@ export default function HourCarousel({ schedule, resetSignal }: Props) {
               c.scrollBy({ left: itemWidthRef.current || 0, behavior: "smooth" });
               requestAnimationFrame(() => (isProgrammaticScrollRef.current = false));
             }}
-            className="px-3 py-1 rounded-md border border-secondary bg-white hover:shadow-sm text-primary"
+            className="px-3 py-1 rounded-md border-2 border-primary bg-white hover:shadow-sm text-primary"
           >
             →
           </button>
@@ -415,14 +415,16 @@ export default function HourCarousel({ schedule, resetSignal }: Props) {
             const isSelectedAsLast = lastEatenHour === actualHour && isMiddleCopy;
 
             // set itemRef on first element for measurement
-            const setRef = idx === 0 ? (el: HTMLButtonElement | null) => (itemRef.current = el) : undefined;
+            const setRef = idx === 0 ? (el: HTMLButtonElement | null) => {
+              itemRef.current = el;
+            } : undefined;
 
             // theme classes: normal = cream bg + subtle secondary border; target = bold primary border + bounce
-            const baseBorder = "border-secondary/40";
-            const lastBorder = "border-secondary";
+            const baseBorder = "border-primary";
+            const lastBorder = "border-primary";
             const targetBorder = "border-primary";
 
-            const borderClass = isTarget ? `border-4 ${targetBorder}` : isSelectedAsLast ? `border-2 ${lastBorder}` : `border ${baseBorder}`;
+            const borderClass = isTarget ? `border-4 ${targetBorder}` : `border-2 ${isSelectedAsLast ? lastBorder : baseBorder}`;
             const bounceClass = isTarget && isBouncing ? "animate-bounce" : "";
 
             const reveal = revealedEmojis[actualHour];
