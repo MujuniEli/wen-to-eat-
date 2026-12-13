@@ -2,7 +2,7 @@ import { useState } from "react";
 import ScheduleSelector from "./components/ScheduleSelector";
 import type { FastingSchedule } from "./components/ScheduleSelector";
 import HourCarousel from "./components/HourCarousel";
-import foodsBackground from "./assets/foodsbackground.jpeg";
+import foodsBackground from "./assets/foodsbackground1.jpeg";
 
 export default function App() {
   const [schedule, setSchedule] = useState<FastingSchedule>(null);
