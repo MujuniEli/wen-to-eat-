@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export type ScheduleId = "16/8" | "20/4" | null;
 
@@ -33,13 +33,9 @@ export default function HourCarousel({ schedule, resetSignal }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const itemRef = useRef<HTMLButtonElement | null>(null); // for measuring card width
 
-  const itemWidthRef = useRef<number>(0);
-  const singleCopyWidthRef = useRef<number>(0);
-
-  const isProgrammaticScrollRef = useRef(false);
-  const snapTimeoutRef = useRef<number | null>(null);
+  const targetRef = useRef<number | null>(null);
+  const frameRef = useRef(0);
   const bounceTimerRef = useRef<number | null>(null);
-  const rafRef = useRef<number | null>(null);
 
   const [lastEatenHour, setLastEatenHour] = useState<number | null>(null);
   const [nextMealHour, setNextMealHour] = useState<number | null>(null);
@@ -55,67 +51,57 @@ export default function HourCarousel({ schedule, resetSignal }: Props) {
     return 0;
   };
 
-  // ---------- Measure item width and set initial middle-copy scroll ----------
-  useEffect(() => {
-    const container = containerRef.current;
-    const item = itemRef.current;
-    if (!container || !item) return;
+  // Measure the actual card centers, including track padding and responsive gaps.
+  const position = useCallback(() => {
+    const track = containerRef.current;
+    const first = itemRef.current;
+    const second = first?.nextElementSibling;
+    if (!track || !first || !(second instanceof HTMLElement)) return;
+    const stride = second.offsetLeft - first.offsetLeft;
+    if (!stride) return;
+    const origin = first.offsetLeft + (first.offsetWidth - track.clientWidth) / 2;
+    const index = Math.round((track.scrollLeft - origin) / stride);
+    return { track, index, left: (i: number) => origin + i * stride };
+  }, []);
 
-    const measure = () => {
-      const rect = item.getBoundingClientRect();
-      // estimate gap from parent flex gap (fallback to 12px)
-      let gap = 12;
-      if (item.parentElement) {
-        const parentStyle = getComputedStyle(item.parentElement);
-        const g = parseFloat(parentStyle.gap || parentStyle.columnGap || "12");
-        if (!Number.isNaN(g)) gap = g;
-      }
-      const w = rect.width + gap;
-      itemWidthRef.current = w;
-      singleCopyWidthRef.current = w * HOURS.length;
-
-      // set middle copy scroll exactly (programmatic)
-      isProgrammaticScrollRef.current = true;
-      container.scrollLeft = singleCopyWidthRef.current;
-      // clear programmatic flag next frame
-      requestAnimationFrame(() => {
-        isProgrammaticScrollRef.current = false;
-      });
-    };
-
-    measure();
-    const t = window.setTimeout(measure, 60);
-    return () => clearTimeout(t);
-  }, [resetSignal]);
-
-  // ---------- helper: compute scrollLeft to exactly center a given tripled index ----------
-  const computeScrollLeftForIndex = (index: number) => {
-    const w = itemWidthRef.current || 0;
-    const container = containerRef.current;
-    if (!container) return 0;
-    return index * w - (container.clientWidth - w) / 2;
-  };
-
-  // center a given hour (0..23) using the middle copy (index = HOURS.length + hour)
   const centerHourInViewport = (hour: number, behavior: ScrollBehavior = "smooth") => {
-    const container = containerRef.current;
-    const w = itemWidthRef.current;
-    if (!container || !w) return;
-    const index = HOURS.length + hour;
-    const left = computeScrollLeftForIndex(index);
-
-    // mark programmatic while we set scroll to avoid feedback loops
-    isProgrammaticScrollRef.current = true;
-    container.scrollTo({ left, behavior });
-
-    // clear flag after a couple of frames to be safe
-    if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    rafRef.current = requestAnimationFrame(() => {
-      rafRef.current = requestAnimationFrame(() => {
-        isProgrammaticScrollRef.current = false;
-      });
-    });
+    const view = position();
+    if (!view) return;
+    cancelAnimationFrame(frameRef.current);
+    targetRef.current = null;
+    view.track.scrollTo({ left: view.left(HOURS.length + hour), behavior });
   };
+
+  const step = useCallback((direction: -1 | 1) => {
+    const view = position();
+    if (!view) return;
+    // Rapid clicks advance from the intended destination, not a partial animation.
+    const next = (targetRef.current ?? view.index) + direction;
+    targetRef.current = next;
+    cancelAnimationFrame(frameRef.current);
+    const start = view.track.scrollLeft;
+    const distance = view.left(next) - start;
+    const started = performance.now();
+    const animate = (now: number) => {
+      const progress = Math.min(1, Math.max(0, (now - started) / 200));
+      view.track.scrollTo({ left: start + distance * (1 - (1 - progress) ** 3), behavior: "instant" });
+      if (progress < 1) {
+        frameRef.current = requestAnimationFrame(animate);
+      } else {
+        targetRef.current = null;
+        const middle = HOURS.length + (next % HOURS.length);
+        if (middle !== next) view.track.scrollTo({ left: view.left(middle), behavior: "instant" });
+      }
+    };
+    frameRef.current = requestAnimationFrame(animate);
+  }, [position]);
+
+  useEffect(() => {
+    cancelAnimationFrame(frameRef.current);
+    targetRef.current = null;
+    const view = position();
+    if (view) view.track.scrollLeft = view.left(HOURS.length);
+  }, [position, resetSignal]);
 
   // ---------- click handling: choose last-eaten or reveal target ----------
   const handleCardClick = (hour: number, idx: number) => {
@@ -174,107 +160,52 @@ export default function HourCarousel({ schedule, resetSignal }: Props) {
     setRevealedEmojis((p) => ({ ...p, [hour]: { icons, positions } }));
   };
 
-  // ---------- Snap-to-center after user scroll stops (debounced) ----------
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    const SNAP_MS = 120;
-
-    const runSnap = () => {
-      // don't snap while we programmatically scroll
-      if (isProgrammaticScrollRef.current) return;
-      const w = itemWidthRef.current;
-      if (!w) return;
-      // compute approximate index that should be centered
-      const left = container.scrollLeft;
-      const approxIndex = Math.round((left + (container.clientWidth - w) / 2) / w);
-      // map to an hour (0..23)
-      const hour = ((approxIndex % HOURS.length) + HOURS.length) % HOURS.length;
-      // center that hour (exact viewport center)
-      centerHourInViewport(hour, "smooth");
+    let timer: number | undefined;
+    const settle = () => {
+      if (targetRef.current !== null) return;
+      window.clearTimeout(timer);
+      const view = position();
+      if (!view) return;
+      const { index, left } = view;
+      // Snap locally first. Never animate across a whole duplicate set.
+      if (Math.abs(container.scrollLeft - left(index)) > 1) {
+        container.scrollTo({ left: left(index), behavior: "smooth" });
+        return;
+      }
+      const middle = HOURS.length + (index % HOURS.length);
+      if (index !== middle) container.scrollTo({ left: left(middle), behavior: "instant" });
     };
-
     const onScroll = () => {
-      if (snapTimeoutRef.current) {
-        window.clearTimeout(snapTimeoutRef.current);
-        snapTimeoutRef.current = null;
-      }
-      snapTimeoutRef.current = window.setTimeout(runSnap, SNAP_MS);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(settle, 120);
     };
-
-    // avoid snapping while dragging
-    const onPointerDown = () => {
-      if (snapTimeoutRef.current) {
-        window.clearTimeout(snapTimeoutRef.current);
-        snapTimeoutRef.current = null;
-      }
+    const interrupt = () => {
+      cancelAnimationFrame(frameRef.current);
+      targetRef.current = null;
     };
-    const onPointerUp = () => {
-      // short delay then snap
-      if (snapTimeoutRef.current) {
-        window.clearTimeout(snapTimeoutRef.current);
-        snapTimeoutRef.current = null;
-      }
-      snapTimeoutRef.current = window.setTimeout(runSnap, 60);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      step(event.key === "ArrowLeft" ? -1 : 1);
     };
-
-    container.addEventListener("scroll", onScroll, { passive: true });
-    container.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("pointerup", onPointerUp);
-
-    return () => {
-      container.removeEventListener("scroll", onScroll);
-      container.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("pointerup", onPointerUp);
-      if (snapTimeoutRef.current) {
-        window.clearTimeout(snapTimeoutRef.current);
-        snapTimeoutRef.current = null;
-      }
-    };
-  }, [centerHourInViewport]);
-
-  // ---------- Prevent infinite recenter feedback loop (guarded infinite illusion) ----------
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-
-    const handler = () => {
-      if (isProgrammaticScrollRef.current) return;
-      const single = singleCopyWidthRef.current;
-      if (!single || single === 0) return;
-      const left = container.scrollLeft;
-      // if we've scrolled beyond the middle copy, shift by exactly one copy without triggering loop
-      if (left < single * 0.5) {
-        isProgrammaticScrollRef.current = true;
-        container.scrollLeft = left + single;
-        requestAnimationFrame(() => (isProgrammaticScrollRef.current = false));
-      } else if (left > single * 1.5) {
-        isProgrammaticScrollRef.current = true;
-        container.scrollLeft = left - single;
-        requestAnimationFrame(() => (isProgrammaticScrollRef.current = false));
-      }
-    };
-
-    container.addEventListener("scroll", handler, { passive: true });
-    return () => container.removeEventListener("scroll", handler);
-  }, []);
-
-  // ---------- Keyboard left/right navigation ----------
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        container.scrollBy({ left: -(itemWidthRef.current || 0), behavior: "smooth" });
-      } else if (e.key === "ArrowRight") {
-        e.preventDefault();
-        container.scrollBy({ left: itemWidthRef.current || 0, behavior: "smooth" });
-      }
-    };
+    container.addEventListener("scroll", onScroll);
+    container.addEventListener("scrollend", settle);
+    container.addEventListener("pointerdown", interrupt);
+    container.addEventListener("wheel", interrupt);
     container.addEventListener("keydown", onKeyDown);
-    return () => container.removeEventListener("keydown", onKeyDown);
-  }, []);
+    return () => {
+      cancelAnimationFrame(frameRef.current);
+      window.clearTimeout(timer);
+      container.removeEventListener("scroll", onScroll);
+      container.removeEventListener("scrollend", settle);
+      container.removeEventListener("pointerdown", interrupt);
+      container.removeEventListener("wheel", interrupt);
+      container.removeEventListener("keydown", onKeyDown);
+    };
+  }, [position, step]);
 
   // ---------- Wheel -> horizontal behavior ----------
   useEffect(() => {
@@ -300,13 +231,7 @@ export default function HourCarousel({ schedule, resetSignal }: Props) {
       window.clearTimeout(bounceTimerRef.current);
       bounceTimerRef.current = null;
     }
-    const container = containerRef.current;
-    const w = itemWidthRef.current || 0;
-    if (!container || w === 0) return;
-    // immediate recenter to middle copy
-    isProgrammaticScrollRef.current = true;
-    container.scrollLeft = singleCopyWidthRef.current;
-    requestAnimationFrame(() => (isProgrammaticScrollRef.current = false));
+    centerHourInViewport(0, "instant");
   };
 
   // Clear selection when schedule becomes null
@@ -323,34 +248,9 @@ export default function HourCarousel({ schedule, resetSignal }: Props) {
     }
   }, [schedule]);
 
-  // Respond to parent resetSignal: re-measure and recenter
-  useEffect(() => {
-    const container = containerRef.current;
-    const item = itemRef.current;
-    if (!container || !item) return;
-    const rect = item.getBoundingClientRect();
-    let gap = 12;
-    if (item.parentElement) {
-      const parentStyle = getComputedStyle(item.parentElement);
-      const g = parseFloat(parentStyle.gap || parentStyle.columnGap || "12");
-      if (!Number.isNaN(g)) gap = g;
-    }
-    const w = rect.width + gap;
-    itemWidthRef.current = w;
-    singleCopyWidthRef.current = w * HOURS.length;
-
-    // center programmatically
-    isProgrammaticScrollRef.current = true;
-    container.scrollLeft = singleCopyWidthRef.current;
-    requestAnimationFrame(() => (isProgrammaticScrollRef.current = false));
-  }, [resetSignal]);
-
-  // cleanup timers/rafs on unmount
   useEffect(() => {
     return () => {
-      if (snapTimeoutRef.current) window.clearTimeout(snapTimeoutRef.current);
       if (bounceTimerRef.current) window.clearTimeout(bounceTimerRef.current);
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
   }, []);
 
@@ -365,13 +265,7 @@ export default function HourCarousel({ schedule, resetSignal }: Props) {
       <div className="flex items-center gap-1 sm:gap-3">
         <button
           aria-label="scroll left"
-          onClick={() => {
-            const c = containerRef.current;
-            if (!c) return;
-            isProgrammaticScrollRef.current = true;
-            c.scrollBy({ left: -(itemWidthRef.current || 0), behavior: "smooth" });
-            requestAnimationFrame(() => (isProgrammaticScrollRef.current = false));
-          }}
+          onClick={() => step(-1)}
           className="grid size-10 shrink-0 place-items-center rounded-full opacity-75 transition-opacity hover:opacity-100 focus:opacity-100 border-2 border-primary bg-white hover:shadow-sm text-primary"
         >
           ←
@@ -458,13 +352,7 @@ export default function HourCarousel({ schedule, resetSignal }: Props) {
         </div>
         <button
           aria-label="scroll right"
-          onClick={() => {
-            const c = containerRef.current;
-            if (!c) return;
-            isProgrammaticScrollRef.current = true;
-            c.scrollBy({ left: itemWidthRef.current || 0, behavior: "smooth" });
-            requestAnimationFrame(() => (isProgrammaticScrollRef.current = false));
-          }}
+          onClick={() => step(1)}
           className="grid size-10 shrink-0 place-items-center rounded-full opacity-75 transition-opacity hover:opacity-100 focus:opacity-100 border-2 border-primary bg-white hover:shadow-sm text-primary"
         >
           →
