@@ -362,117 +362,113 @@ export default function HourCarousel({ schedule, resetSignal }: Props) {
         Select the hour in which you <strong>last</strong> ate and we will show you when you should be eating again.
       </p>
 
-      <div className="flex items-center justify-between mb-2">
-        
-        <div className="flex gap-2">
-          <button
-            aria-label="scroll left"
-            onClick={() => {
-              const c = containerRef.current;
-              if (!c) return;
-              isProgrammaticScrollRef.current = true;
-              c.scrollBy({ left: -(itemWidthRef.current || 0), behavior: "smooth" });
-              requestAnimationFrame(() => (isProgrammaticScrollRef.current = false));
-            }}
-            className="px-3 py-1 rounded-md border-2 border-primary bg-white hover:shadow-sm text-primary"
-          >
-            ←
-          </button>
-          <button
-            aria-label="scroll right"
-            onClick={() => {
-              const c = containerRef.current;
-              if (!c) return;
-              isProgrammaticScrollRef.current = true;
-              c.scrollBy({ left: itemWidthRef.current || 0, behavior: "smooth" });
-              requestAnimationFrame(() => (isProgrammaticScrollRef.current = false));
-            }}
-            className="px-3 py-1 rounded-md border-2 border-primary bg-white hover:shadow-sm text-primary"
-          >
-            →
-          </button>
-        </div>
-      </div>
+      <div className="flex items-center gap-1 sm:gap-3">
+        <button
+          aria-label="scroll left"
+          onClick={() => {
+            const c = containerRef.current;
+            if (!c) return;
+            isProgrammaticScrollRef.current = true;
+            c.scrollBy({ left: -(itemWidthRef.current || 0), behavior: "smooth" });
+            requestAnimationFrame(() => (isProgrammaticScrollRef.current = false));
+          }}
+          className="grid size-10 shrink-0 place-items-center rounded-full opacity-75 transition-opacity hover:opacity-100 focus:opacity-100 border-2 border-primary bg-white hover:shadow-sm text-primary"
+        >
+          ←
+        </button>
+        {/* Carousel container */}
+        <div
+          ref={containerRef}
+          role="list"
+          tabIndex={0}
+          aria-label="Hours carousel. Use left/right arrow keys to navigate."
+          className="relative min-w-0 flex-1 overflow-x-auto no-scrollbar"
+          style={{ WebkitOverflowScrolling: "touch" }}
+        >
+          <div className="flex gap-3 px-3 py-4">
+            {tripled.map((h, idx) => {
+              const { display, ampm } = hourLabel(h);
+              const key = `${h}-${idx}`;
 
-      {/* Carousel container */}
-      <div
-        ref={containerRef}
-        role="list"
-        tabIndex={0}
-        aria-label="Hours carousel. Use left/right arrow keys to navigate."
-        className="relative w-full overflow-x-auto no-scrollbar"
-        style={{ WebkitOverflowScrolling: "touch" }}
-      >
-        <div className="flex gap-3 px-3 py-4">
-          {tripled.map((h, idx) => {
-            const { display, ampm } = hourLabel(h);
-            const key = `${h}-${idx}`;
+              const isMiddleCopy = idx >= HOURS.length && idx < HOURS.length * 2;
+              const actualHour = h % 24;
 
-            const isMiddleCopy = idx >= HOURS.length && idx < HOURS.length * 2;
-            const actualHour = h % 24;
+              const isTarget = nextMealHour === actualHour && idx === HOURS.length + actualHour; // exact middle copy match
+              const isSelectedAsLast = lastEatenHour === actualHour && isMiddleCopy;
 
-            const isTarget = nextMealHour === actualHour && idx === HOURS.length + actualHour; // exact middle copy match
-            const isSelectedAsLast = lastEatenHour === actualHour && isMiddleCopy;
+              // set itemRef on first element for measurement
+              const setRef = idx === 0 ? (el: HTMLButtonElement | null) => {
+                itemRef.current = el;
+              } : undefined;
 
-            // set itemRef on first element for measurement
-            const setRef = idx === 0 ? (el: HTMLButtonElement | null) => {
-              itemRef.current = el;
-            } : undefined;
+              // theme classes: normal = cream bg + subtle secondary border; target = bold primary border + bounce
+              const baseBorder = "border-primary";
+              const lastBorder = "border-primary";
+              const targetBorder = "border-primary";
 
-            // theme classes: normal = cream bg + subtle secondary border; target = bold primary border + bounce
-            const baseBorder = "border-primary";
-            const lastBorder = "border-primary";
-            const targetBorder = "border-primary";
+              const borderClass = isTarget ? `border-4 ${targetBorder}` : `border-2 ${isSelectedAsLast ? lastBorder : baseBorder}`;
+              const bounceClass = isTarget && isBouncing ? "animate-bounce" : "";
 
-            const borderClass = isTarget ? `border-4 ${targetBorder}` : `border-2 ${isSelectedAsLast ? lastBorder : baseBorder}`;
-            const bounceClass = isTarget && isBouncing ? "animate-bounce" : "";
+              const reveal = revealedEmojis[actualHour];
 
-            const reveal = revealedEmojis[actualHour];
+              return (
+                <button
+                  key={key}
+                  ref={setRef}
+                  onClick={() => handleCardClick(actualHour, idx)}
+                  role="listitem"
+                  aria-label={`${display} ${ampm}`}
+                  className={`min-w-[84px] sm:min-w-[100px] lg:min-w-[120px] h-28 flex-shrink-0 rounded-xl bg-cream ${borderClass} shadow-sm flex flex-col items-center justify-center p-2 focus:outline-none focus:ring-2 focus:ring-primary ${bounceClass}`}
+                >
+                  {/* Top-left "Last" badge if user marked this as last (middle copy) */}
+                  {isSelectedAsLast && (
+                    <div className="absolute left-auto right-2 top-2 text-xs px-2 py-0.5 bg-secondary text-white rounded-full">Last</div>
+                  )}
 
-            return (
-              <button
-                key={key}
-                ref={setRef}
-                onClick={() => handleCardClick(actualHour, idx)}
-                role="listitem"
-                aria-label={`${display} ${ampm}`}
-                className={`min-w-[84px] sm:min-w-[100px] lg:min-w-[120px] h-28 flex-shrink-0 rounded-xl bg-cream ${borderClass} shadow-sm flex flex-col items-center justify-center p-2 focus:outline-none focus:ring-2 focus:ring-primary ${bounceClass}`}
-              >
-                {/* Top-left "Last" badge if user marked this as last (middle copy) */}
-                {isSelectedAsLast && (
-                  <div className="absolute left-auto right-2 top-2 text-xs px-2 py-0.5 bg-secondary text-white rounded-full">Last</div>
-                )}
-
-                {!reveal ? (
-                  <>
-                    <div className="text-2xl font-bold text-primary leading-none">{display}</div>
-                    <div className="text-sm text-secondary">{ampm}</div>
-                  </>
-                ) : (
-                  // emoji reveal overlay (random positions)
-                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                    <div className="relative w-full h-full">
-                      {reveal.icons.map((ic, i) => (
-                        <span
-                          key={i}
-                          style={{
-                            position: "absolute",
-                            top: `${reveal.positions[i].top}%`,
-                            left: `${reveal.positions[i].left}%`,
-                            transform: "translate(-50%, -50%)",
-                            fontSize: "18px",
-                          }}
-                        >
-                          {ic}
-                        </span>
-                      ))}
+                  {!reveal ? (
+                    <>
+                      <div className="text-2xl font-bold text-primary leading-none">{display}</div>
+                      <div className="text-sm text-secondary">{ampm}</div>
+                    </>
+                  ) : (
+                    // emoji reveal overlay (random positions)
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                      <div className="relative w-full h-full">
+                        {reveal.icons.map((ic, i) => (
+                          <span
+                            key={i}
+                            style={{
+                              position: "absolute",
+                              top: `${reveal.positions[i].top}%`,
+                              left: `${reveal.positions[i].left}%`,
+                              transform: "translate(-50%, -50%)",
+                              fontSize: "18px",
+                            }}
+                          >
+                            {ic}
+                          </span>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                )}
-              </button>
-            );
-          })}
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
+        <button
+          aria-label="scroll right"
+          onClick={() => {
+            const c = containerRef.current;
+            if (!c) return;
+            isProgrammaticScrollRef.current = true;
+            c.scrollBy({ left: itemWidthRef.current || 0, behavior: "smooth" });
+            requestAnimationFrame(() => (isProgrammaticScrollRef.current = false));
+          }}
+          className="grid size-10 shrink-0 place-items-center rounded-full opacity-75 transition-opacity hover:opacity-100 focus:opacity-100 border-2 border-primary bg-white hover:shadow-sm text-primary"
+        >
+          →
+        </button>
       </div>
 
       {/* Footer: Reset & status */}
